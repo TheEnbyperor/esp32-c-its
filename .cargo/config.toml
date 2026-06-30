@@ -1,0 +1,21 @@
+[target.riscv32imac-unknown-none-elf]
+runner = "espflash flash --monitor --partition-table partitions.csv"
+
+[env]
+CFLAGS_xtensa-esp32c3-none-elf="-Ofast"
+CC_xtensa-esp32c3-none-elf="xtensa-esp32-elf-gcc"
+AR_xtensa-esp32c3-none-elf="xtensa-esp32-elf-ar"
+
+CFLAGS_riscv32imac-unknown-none-elf="-Ofast"
+CC_riscv32imac-unknown-none-elf="riscv32-esp-elf-gcc"
+AR_riscv32imac-unknown-none-elf="riscv32-esp-elf-ar"
+
+[build]
+rustflags = [
+    "-C", "link-arg=-Tlinkall.x",
+]
+
+target = "riscv32imac-unknown-none-elf"
+
+[unstable]
+build-std = ["alloc", "core"]
