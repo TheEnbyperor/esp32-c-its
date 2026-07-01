@@ -3,6 +3,7 @@ name = "esp32-c-its"
 version = "1.0.0"
 authors = ["Q Misell <q@magicalcodewit.ch>"]
 edition = "2021"
+build = "build.rs"
 
 [dependencies]
 esp-hal = { version = "1.0.0", features = [ "esp32c5", "unstable" ] }
@@ -34,11 +35,10 @@ esp-metadata-generated = { version = "0.4.0", features = ["esp32c5"] }
 embedded-io-async = "0.7.0"
 lazy_static = { version = "1.5.0", features = ["spin_no_std"] }
 esp-wifi-sys-esp32c5 = "0.2.0"
-c-its = { path = "../c-its" }
+c-its = { git = "https://github.com/TheEnbyperor/c-its" }
 chrono = { version = "0.4.45", default-features = false }
 nmea = { version = "0.7.0", default-features = false, features = ["GNSS", "other"] }
 array-deque = { version = "0.4.0", default-features = false }
-
 
 [profile.dev]
 opt-level = 3
@@ -54,5 +54,4 @@ overflow-checks = false
 
 [build-dependencies]
 bindgen = "0.72.0"
-embuild = { version = "0.33.1", features = ["espidf"] }
 

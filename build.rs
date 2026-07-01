@@ -1,12 +1,9 @@
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    embuild::espidf::sysenv::output();
+fn main() {
     use std::os::unix::ffi::OsStrExt;
 
-    let idf_path = embuild::espidf::sysenv::idf_path()
-        .or_else(|| std::env::var("IDF_PATH").ok())
-        .expect("Could not determine ESP-IDF path");
+    let out_path = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap());
 
-    let (linker, compiler_name, ar_name) = match std::env::var("TARGET")?.as_ref() {
+    let (linker, compiler_name, ar_name) = match std::env::var("TARGET").unwrap().as_ref() {
         "xtensa-esp32-none-elf" => {
             println!("cargo:rustc-link-arg-bins=-Tlinkall.x");
             (std::env::var("RUSTC_LINKER").unwrap_or("xtensa-esp32-elf-ld".to_string()), "xtensa-esp32-elf-gcc", "xtensa-esp32-elf-ar")
@@ -20,10 +17,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         target => {
             println!(
-                "cargo:warning=Generating ESP IDF bindings for target '{}' it not supported.",
+                "cargo::error=Generating ESP IDF bindings for target '{}' it not supported.",
                 target
             );
-            return Ok(());
+            return
         }
     };
 
@@ -41,11 +38,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let compiler = sysroot.join(format!("../bin/{}", compiler_name));
     let ar = sysroot.join(format!("../bin/{}", ar_name));
 
-    std::process::Command::new(&compiler)
+    let output = std::process::Command::new(&compiler)
         .arg("-c")
         .arg("micro-ecc/uECC.c")
         .arg("-o")
-        .arg("build/uECC.o")
+        .arg(out_path.join("uECC.o"))
         // .arg("-mlongcalls")
         .arg("-Ofast")
         .arg("-DuECC_SUPPORTS_secp160r1=0")
@@ -55,33 +52,29 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .arg("-DuECC_SUPPORTS_secp256k1=0")
         .arg("-DuECC_SQUARE_FUNC=1")
         .arg("-DuECC_WORD_SIZE=4")
-        .status()
+        .output()
         .expect("failed to compile micro-ecc");
+    if !output.status.success() {
+        println!("cargo::error=uECC compile failed {:?}", output.status);
+        for l in String::from_utf8_lossy(&output.stderr).lines() {
+            println!("cargo::error={}", l);
+        }
+        return
+    }
 
-    std::process::Command::new(&ar)
+    let output = std::process::Command::new(&ar)
         .arg("rcs")
-        .arg("build/libuECC.a")
-        .arg("build/uECC.o")
-        .status()
+        .arg(out_path.join("libuECC.a"))
+        .arg(out_path.join("uECC.o"))
+        .output()
         .expect("failed to archive micro-ecc");
-
-    println!("cargo:warning={}", idf_path);
-
-    std::process::Command::new(&compiler)
-        .arg("-c")
-        .arg("80211/tx.c")
-        .arg("-o")
-        .arg("build/tx.o")
-        .arg("-Ofast")
-        .status()
-        .expect("failed to compile custom TX");
-
-    std::process::Command::new(&ar)
-        .arg("rcs")
-        .arg("build/libcustomtx.a")
-        .arg("build/tx.o")
-        .status()
-        .expect("failed to archive custom TX");
+    if !output.status.success() {
+        println!("cargo::error=uECC link failed {:?}", output.status);
+        for l in String::from_utf8_lossy(&output.stderr).lines() {
+            println!("cargo::error={}", l);
+        }
+        return
+    }
 
     let micro_ecc_bindings = bindgen::Builder::default()
         .use_core()
@@ -101,15 +94,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         // .clang_args(&["-target", "xtensa"])
         .clang_args(&["-x", "c"]);
 
-    let out_path = std::path::PathBuf::from(std::env::var("OUT_DIR")?);
-
     micro_ecc_bindings
         .generate()
         .expect("Failed to generate uECC bindings")
-        .write_to_file(out_path.join("micro_ecc_bindings.rs"))?;
+        .write_to_file(out_path.join("micro_ecc_bindings.rs")).unwrap();
 
-    println!("cargo:rustc-link-search=native=build");
+    println!("cargo:rustc-link-search=native={}", out_path.to_str().unwrap());
     println!("cargo:rustc-link-lib=static=uECC");
-
-    Ok(())
 }
